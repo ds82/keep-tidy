@@ -1,5 +1,6 @@
 mod app;
 mod font;
+mod icon;
 mod message;
 mod subscription;
 mod theme;
@@ -15,6 +16,7 @@ fn main() -> iced::Result {
         .font(font::BYTES_REGULAR)
         .font(font::BYTES_MEDIUM)
         .font(font::BYTES_BOLD)
+        .font(font::BYTES_ICONS)
         .default_font(font::REGULAR)
         .antialiasing(true)
         .window_size((1100.0, 720.0))

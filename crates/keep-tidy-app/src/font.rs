@@ -19,6 +19,9 @@ pub const MEDIUM: Font = Font {
     style: Style::Normal,
 };
 
+pub const ICONS: Font = Font::with_name("Phosphor");
+
 pub const BYTES_REGULAR: &[u8] = include_bytes!("../assets/fonts/FiraMono-Regular.ttf");
 pub const BYTES_MEDIUM:  &[u8] = include_bytes!("../assets/fonts/FiraMono-Medium.ttf");
 pub const BYTES_BOLD:    &[u8] = include_bytes!("../assets/fonts/FiraMono-Bold.ttf");
+pub const BYTES_ICONS:   &[u8] = include_bytes!("../assets/fonts/Phosphor.ttf");

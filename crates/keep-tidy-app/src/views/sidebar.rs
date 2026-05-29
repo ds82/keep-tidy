@@ -2,9 +2,9 @@ use iced::widget::{button, checkbox, column, container, row, scrollable, text, S
 use iced::{Element, Length};
 use keep_tidy_core::WatchedFolder;
 
-use crate::font;
 use crate::message::Message;
 use crate::theme;
+use crate::{font, icon};
 
 pub fn view(folders: &[WatchedFolder], selected: Option<usize>) -> Element<'_, Message> {
     let mut list = column![].spacing(2);
@@ -13,11 +13,18 @@ pub fn view(folders: &[WatchedFolder], selected: Option<usize>) -> Element<'_, M
         list = list.push(folder_row(i, folder, selected == Some(i)));
     }
 
-    let add_btn = button(text("+ Add Folder…").size(14).color(theme::ACCENT))
-        .on_press(Message::OpenFolderPicker)
-        .width(Length::Fill)
-        .padding([7, 10])
-        .style(theme::btn_ghost(theme::ACCENT));
+    let add_btn = button(
+        row![
+            icon::plus().size(14).color(theme::ACCENT),
+            text("Add Folder").size(14).color(theme::ACCENT),
+        ]
+        .spacing(6)
+        .align_y(iced::Alignment::Center),
+    )
+    .on_press(Message::OpenFolderPicker)
+    .width(Length::Fill)
+    .padding([7, 10])
+    .style(theme::btn_ghost(theme::ACCENT));
 
     let inner = column![scrollable(list).height(Length::Fill), add_btn]
         .spacing(6)
@@ -65,19 +72,10 @@ fn folder_row(idx: usize, folder: &WatchedFolder, is_selected: bool) -> Element<
         .size(20)
         .style(theme::dark_check);
 
-    let remove = button(text("×").size(14).color(if is_selected {
-        iced::Color {
-            r: 0.1,
-            g: 0.1,
-            b: 0.1,
-            a: 0.85,
-        }
-    } else {
-        theme::TEXT_DIM
-    }))
-    .on_press(Message::RemoveFolder(idx))
-    .padding([2, 5])
-    .style(theme::btn_ghost(theme::TEXT_DIM));
+    let remove = button(icon::x().size(13).color(theme::TEXT_DIM))
+        .on_press(Message::RemoveFolder(idx))
+        .padding([2, 5])
+        .style(theme::btn_icon(theme::TEXT_DIM));
 
     let inner = row![
         name_label,

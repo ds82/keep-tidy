@@ -118,6 +118,29 @@ pub fn btn_ghost(color: Color) -> impl Fn(&iced::Theme, button::Status) -> butto
     }
 }
 
+/// MG background with border — matches the checkbox appearance.
+pub fn btn_icon(color: Color) -> impl Fn(&iced::Theme, button::Status) -> button::Style + 'static {
+    move |_, status| button::Style {
+        background: Some(Background::Color(MG)),
+        border: Border {
+            color: match status {
+                button::Status::Hovered | button::Status::Pressed => ACCENT,
+                _ => BORDER,
+            },
+            width: match status {
+                button::Status::Hovered | button::Status::Pressed => 2.0,
+                _ => BW,
+            },
+            radius: BR.into(),
+        },
+        text_color: match status {
+            button::Status::Hovered | button::Status::Pressed => ACCENT,
+            _ => color,
+        },
+        ..Default::default()
+    }
+}
+
 /// Accent-filled background, dark text — confirms an editor save.
 pub fn btn_save(_: &iced::Theme, status: button::Status) -> button::Style {
     button::Style {
