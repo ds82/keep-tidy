@@ -83,6 +83,10 @@ fn rule_row(rule: &Rule) -> Element<'_, Message> {
         .on_toggle(move |v| Message::ToggleRule(id, v))
         .size(14);
     let name = text(&rule.name).size(14);
+    let run_btn = button("▶ Run")
+        .on_press(Message::RunRule(id))
+        .padding([3, 10])
+        .style(button::success);
     let edit_btn = button("Edit")
         .on_press(Message::EditRule(id))
         .padding([3, 10])
@@ -96,6 +100,7 @@ fn rule_row(rule: &Rule) -> Element<'_, Message> {
         toggle,
         name,
         Space::with_width(Length::Fill),
+        run_btn,
         edit_btn,
         remove_btn
     ]

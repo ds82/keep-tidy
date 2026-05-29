@@ -16,6 +16,7 @@ pub enum Message {
     RemoveRule(Uuid),
     ToggleRule(Uuid, bool),
     EditRule(Uuid),
+    RunRule(Uuid),
 
     // Rule editor
     EditorSetName(String),

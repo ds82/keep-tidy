@@ -2,8 +2,8 @@ use std::collections::VecDeque;
 use iced::widget::{row, stack};
 use iced::{Element, Length, Subscription, Task};
 use keep_tidy_core::{
-    load_config, save_config, Action, Condition, Config, Rule,
-    WatchedFolder,
+    compile_rules, load_config, save_config, Action, ActionExecutor, Condition, Config,
+    FileInfo, Rule, RuleEngine, WatchedFolder,
 };
 use uuid::Uuid;
 
@@ -118,6 +118,23 @@ impl AppState {
                     }
                 }
                 return self.save_config_task();
+            }
+
+            Message::RunRule(id) => {
+                if let Some(idx) = self.selected_folder {
+                    if let Some(folder) = self.config.watched_folders.get(idx) {
+                        if let Some(rule) = folder.rules.iter().find(|r| r.id == id) {
+                            let folder_path = folder.path.clone();
+                            let compiled = compile_rules(std::slice::from_ref(rule));
+                            return Task::perform(
+                                async move {
+                                    run_rule_on_folder(compiled, folder_path).await
+                                },
+                                Message::ActionsExecuted,
+                            );
+                        }
+                    }
+                }
             }
 
             Message::EditRule(id) => {
@@ -257,6 +274,7 @@ impl AppState {
     }
 
     fn save_config_task(&self) -> Task<Message> {
+
         let config = self.config.clone();
         Task::perform(
             async move { save_config(&config).map_err(|e| e.to_string()) },
@@ -266,4 +284,62 @@ impl AppState {
             },
         )
     }
+}
+
+async fn run_rule_on_folder(
+    compiled: Vec<keep_tidy_core::CompiledRule>,
+    folder_path: std::path::PathBuf,
+) -> Vec<ActionResult> {
+    let engine = RuleEngine::new();
+    let executor = ActionExecutor::new();
+    let mut results = Vec::new();
+
+    let mut read_dir = match tokio::fs::read_dir(&folder_path).await {
+        Ok(rd) => rd,
+        Err(_) => return results,
+    };
+
+    while let Ok(Some(entry)) = read_dir.next_entry().await {
+        // Skip directories — renaming a dir into a subfolder of itself causes EINVAL
+        let file_type = match entry.file_type().await {
+            Ok(ft) => ft,
+            Err(_) => continue,
+        };
+        if !file_type.is_file() {
+            continue;
+        }
+
+        let path = entry.path();
+        let info = match FileInfo::from_path(&path) {
+            Ok(i) => i,
+            Err(_) => continue,
+        };
+
+        for crule in &compiled {
+            if !crule.rule.enabled {
+                continue;
+            }
+            if engine.evaluate(crule, &info) {
+                for action in &crule.rule.actions {
+                    let outcome = executor
+                        .execute(action, &info, &folder_path)
+                        .await
+                        .map_err(|e| e.to_string());
+                    results.push(ActionResult {
+                        rule_name: crule.rule.name.clone(),
+                        action: action.clone(),
+                        file: info.path.clone(),
+                        outcome,
+                    });
+                    if results.last().map(|r| r.outcome.is_err()).unwrap_or(false)
+                        && !crule.rule.continue_on_error
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    results
 }
