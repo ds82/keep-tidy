@@ -1,6 +1,8 @@
 mod app;
+mod font;
 mod message;
 mod subscription;
+mod theme;
 mod views;
 
 use app::AppState;
@@ -9,6 +11,12 @@ fn main() -> iced::Result {
     env_logger::init();
     iced::application(AppState::title, AppState::update, AppState::view)
         .subscription(AppState::subscription)
-        .window_size((1000.0, 680.0))
+        .theme(|_| iced::Theme::Dark)
+        .font(font::BYTES_REGULAR)
+        .font(font::BYTES_MEDIUM)
+        .font(font::BYTES_BOLD)
+        .default_font(font::REGULAR)
+        .antialiasing(true)
+        .window_size((1100.0, 720.0))
         .run_with(AppState::new)
 }

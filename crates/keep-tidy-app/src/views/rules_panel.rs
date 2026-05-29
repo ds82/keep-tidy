@@ -3,7 +3,9 @@ use iced::widget::{button, checkbox, column, container, row, scrollable, text, S
 use iced::{Element, Length};
 use keep_tidy_core::{Rule, WatchedFolder};
 
+use crate::font;
 use crate::message::{ActionResult, Message};
+use crate::theme;
 
 pub fn view<'a>(
     folder: Option<&'a WatchedFolder>,
@@ -11,100 +13,169 @@ pub fn view<'a>(
 ) -> Element<'a, Message> {
     let Some(folder) = folder else {
         return container(
-            text("Select a folder from the sidebar to manage its rules.")
-                .size(14)
-                .color([0.5, 0.5, 0.5]),
+            column![
+                text("No folder selected").size(16).color(theme::TEXT_DIM),
+                text("Pick a folder from the sidebar to manage its rules.")
+                    .size(14)
+                    .color(theme::TEXT_DIM),
+            ]
+            .spacing(6)
+            .align_x(iced::Alignment::Center),
         )
         .center(Length::Fill)
+        .style(theme::ct_panel)
         .into();
     };
 
-    // Header
     let path_str = folder.path.to_string_lossy().into_owned();
-    let header = text(path_str).size(13).color([0.5, 0.5, 0.5]);
 
-    // Rules list
+    let folder_header = text(path_str).size(12).color(theme::TEXT_DIM);
+
+    // ── Rules ─────────────────────────────────────────────────────────
     let mut rules_list = column![].spacing(6);
-    for rule in &folder.rules {
-        rules_list = rules_list.push(rule_row(rule));
+    if folder.rules.is_empty() {
+        rules_list = rules_list.push(
+            text("No rules yet. Add one below.")
+                .size(14)
+                .color(theme::TEXT_DIM),
+        );
+    } else {
+        for rule in &folder.rules {
+            rules_list = rules_list.push(rule_card(rule));
+        }
     }
 
-    let add_rule_btn = button("+ Add Rule")
-        .on_press(Message::AddRule)
-        .style(button::secondary);
-
     let rules_section = column![
-        text("Rules").size(16),
-        scrollable(rules_list).height(Length::FillPortion(2)),
-        add_rule_btn,
+        row![
+            section_label("RULES"),
+            Space::with_width(Length::Fill),
+            ghost_btn("+ Add Rule", theme::ACCENT, Message::AddRule),
+        ]
+        .align_y(iced::Alignment::Center),
+        scrollable(rules_list).height(Length::FillPortion(3)),
     ]
     .spacing(8);
 
-    // Activity log
-    let mut log_col = column![].spacing(4);
-    for entry in activity_log.iter().rev().take(50) {
-        let file_name = entry
-            .file
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string();
-        let status = match &entry.outcome {
-            Ok(dest) => format!(
-                "→ {}",
-                dest.file_name().unwrap_or_default().to_string_lossy()
-            ),
-            Err(e) => format!("✗ {e}"),
-        };
-        let line = text(format!("[{}]  {file_name}  {status}", entry.rule_name)).size(12);
-        log_col = log_col.push(line);
+    // ── Activity log ──────────────────────────────────────────────────
+    let mut log_col = column![].spacing(3);
+    if activity_log.is_empty() {
+        log_col = log_col.push(
+            text("No activity yet.").size(13).color(theme::TEXT_DIM),
+        );
+    } else {
+        for entry in activity_log.iter().rev().take(50) {
+            log_col = log_col.push(log_entry(entry));
+        }
     }
 
     let log_section = column![
-        text("Activity").size(14),
-        scrollable(log_col).height(Length::FillPortion(1)),
+        section_label("ACTIVITY"),
+        container(scrollable(log_col).height(Length::FillPortion(1)))
+            .width(Length::Fill)
+            .padding([8, 10])
+            .style(theme::ct_log),
     ]
-    .spacing(4);
+    .spacing(8);
 
-    let content = column![header, rules_section, log_section]
-        .spacing(16)
-        .padding(16)
+    let content = column![folder_header, rules_section, log_section]
+        .spacing(20)
+        .padding([20, 24])
         .height(Length::Fill);
 
     container(content)
         .width(Length::Fill)
         .height(Length::Fill)
+        .style(theme::ct_panel)
         .into()
 }
 
-fn rule_row(rule: &Rule) -> Element<'_, Message> {
+fn rule_card(rule: &Rule) -> Element<'_, Message> {
     let id = rule.id;
-    let toggle = checkbox("", rule.enabled)
+
+    let enabled_check = checkbox("", rule.enabled)
         .on_toggle(move |v| Message::ToggleRule(id, v))
-        .size(14);
-    let name = text(&rule.name).size(14);
-    let run_btn = button("▶ Run")
-        .on_press(Message::RunRule(id))
-        .padding([3, 10])
-        .style(button::success);
-    let edit_btn = button("Edit")
-        .on_press(Message::EditRule(id))
-        .padding([3, 10])
-        .style(button::secondary);
-    let remove_btn = button("×")
-        .on_press(Message::RemoveRule(id))
-        .padding([3, 8])
-        .style(button::danger);
+        .size(20)
+        .style(theme::dark_check);
+
+    let name_label = text(&rule.name)
+        .size(15)
+        .color(if rule.enabled { theme::TEXT } else { theme::TEXT_DIM })
+        .font(font::MEDIUM);
+
+    let cond_count = {
+        let n = rule.conditions.len();
+        let label = match n {
+            0 => "no conditions".into(),
+            1 => "1 condition".into(),
+            n => format!("{n} conditions"),
+        };
+        text(label).size(12).color(theme::TEXT_DIM)
+    };
+
+    let inner = row![
+        enabled_check,
+        column![name_label, cond_count].spacing(2),
+        Space::with_width(Length::Fill),
+        ghost_btn("▶",    theme::SUCCESS,  Message::RunRule(id)),
+        ghost_btn("Edit", theme::TEXT_DIM, Message::EditRule(id)),
+        ghost_btn("×",    theme::DANGER,   Message::RemoveRule(id)),
+    ]
+    .spacing(10)
+    .align_y(iced::Alignment::Center)
+    .padding([10, 14]);
+
+    container(inner)
+        .width(Length::Fill)
+        .style(theme::ct_frame)
+        .into()
+}
+
+fn log_entry(entry: &ActionResult) -> Element<'_, Message> {
+    let file_name = entry
+        .file
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+
+    let (status_text, status_color) = match &entry.outcome {
+        Ok(dest) => (
+            format!("→ {}", dest.file_name().unwrap_or_default().to_string_lossy()),
+            theme::SUCCESS,
+        ),
+        Err(e) => (format!("✗ {e}"), theme::DANGER),
+    };
 
     row![
-        toggle,
-        name,
+        text(format!("[{}]", entry.rule_name))
+            .size(12)
+            .color(theme::TEXT_DIM)
+            .font(font::MEDIUM),
+        text(file_name).size(12).color(theme::TEXT),
         Space::with_width(Length::Fill),
-        run_btn,
-        edit_btn,
-        remove_btn
+        text(status_text).size(12).color(status_color),
     ]
     .spacing(8)
     .align_y(iced::Alignment::Center)
     .into()
+}
+
+fn section_label(label: &str) -> Element<'static, Message> {
+    text(label.to_owned())
+        .size(12)
+        .color(theme::TEXT_DIM)
+        .font(font::BOLD)
+        .into()
+}
+
+fn ghost_btn(
+    label: &'static str,
+    color: iced::Color,
+    msg: Message,
+) -> Element<'static, Message> {
+    button(text(label).size(14).color(color))
+        .on_press(msg)
+        .padding([5, 9])
+        .style(theme::btn_ghost(color))
+        .into()
 }
