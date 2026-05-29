@@ -13,3 +13,4 @@ iced = { version = "0.13", features = ["tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "fs"] }
 rfd = "0.14"
 uuid = { version = "1", features = ["v4"] }
+env_logger = "0.11"

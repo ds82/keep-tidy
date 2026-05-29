@@ -14,3 +14,4 @@ uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 tokio = { version = "1", features = ["rt", "process", "fs", "sync"] }
 dirs = "5"
+log = "0.4"
