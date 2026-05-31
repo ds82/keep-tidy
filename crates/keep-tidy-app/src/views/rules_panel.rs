@@ -4,6 +4,7 @@ use iced::{Element, Length};
 use keep_tidy_core::{Rule, WatchedFolder};
 
 use crate::font;
+use crate::icon;
 use crate::message::{ActionResult, Message};
 use crate::theme;
 
@@ -116,9 +117,9 @@ fn rule_card(rule: &Rule) -> Element<'_, Message> {
         enabled_check,
         column![name_label, cond_count].spacing(2),
         Space::with_width(Length::Fill),
-        ghost_btn("▶",    theme::SUCCESS,  Message::RunRule(id)),
-        ghost_btn("Edit", theme::TEXT_DIM, Message::EditRule(id)),
-        ghost_btn("×",    theme::DANGER,   Message::RemoveRule(id)),
+        icon_btn(icon::play(),   theme::SUCCESS,  Message::RunRule(id)),
+        icon_btn(icon::pencil(), theme::TEXT_DIM, Message::EditRule(id)),
+        icon_btn(icon::trash(),  theme::DANGER,   Message::RemoveRule(id)),
     ]
     .spacing(10)
     .align_y(iced::Alignment::Center)
@@ -138,12 +139,17 @@ fn log_entry(entry: &ActionResult) -> Element<'_, Message> {
         .to_string_lossy()
         .to_string();
 
-    let (status_text, status_color) = match &entry.outcome {
+    let (status_icon, status_detail, status_color) = match &entry.outcome {
         Ok(dest) => (
-            format!("→ {}", dest.file_name().unwrap_or_default().to_string_lossy()),
+            icon::arrow_right().size(12),
+            dest.file_name().unwrap_or_default().to_string_lossy().to_string(),
             theme::SUCCESS,
         ),
-        Err(e) => (format!("✗ {e}"), theme::DANGER),
+        Err(e) => (
+            icon::x_circle().size(12),
+            e.clone(),
+            theme::DANGER,
+        ),
     };
 
     row![
@@ -153,7 +159,8 @@ fn log_entry(entry: &ActionResult) -> Element<'_, Message> {
             .font(font::MEDIUM),
         text(file_name).size(12).color(theme::TEXT),
         Space::with_width(Length::Fill),
-        text(status_text).size(12).color(status_color),
+        status_icon.color(status_color),
+        text(status_detail).size(12).color(status_color),
     ]
     .spacing(8)
     .align_y(iced::Alignment::Center)
@@ -174,6 +181,18 @@ fn ghost_btn(
     msg: Message,
 ) -> Element<'static, Message> {
     button(text(label).size(14).color(color))
+        .on_press(msg)
+        .padding([5, 9])
+        .style(theme::btn_ghost(color))
+        .into()
+}
+
+fn icon_btn(
+    ico: iced::widget::Text<'static>,
+    color: iced::Color,
+    msg: Message,
+) -> Element<'static, Message> {
+    button(ico.size(16).color(color))
         .on_press(msg)
         .padding([5, 9])
         .style(theme::btn_ghost(color))

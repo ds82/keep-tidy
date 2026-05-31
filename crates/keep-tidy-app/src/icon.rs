@@ -15,3 +15,4 @@ pub fn plus()        -> Text<'static> { icon('\u{E3D4}') }
 pub fn x()           -> Text<'static> { icon('\u{E4F6}') }
 pub fn floppy_disk() -> Text<'static> { icon('\u{E248}') }
 pub fn x_circle()    -> Text<'static> { icon('\u{E4F8}') }
+pub fn arrow_right() -> Text<'static> { icon('\u{E06C}') }
