@@ -3,9 +3,13 @@
 A macOS file automation app inspired by [Hazel](https://www.noodlesoft.com/). Watch folders and apply rules to automatically organise files as they arrive.
 
 > [!important]
-> This app was vibe coded with claude code
-> It is in early alpah stage at best
-> Use it on your own risk!
+> This app was vibe coded with claude code.
+>
+> It is in early alpha stage at best
+>
+> Use it at your own risk!
+
+![image](docs/screenshot-01.png)
 
 ## Features
 
@@ -27,6 +31,12 @@ A macOS file automation app inspired by [Hazel](https://www.noodlesoft.com/). Wa
 | Size          | Compare file size with `<`, `>`, or `=` in Bytes / KB / MB / GB           |
 | Date Modified | Compare modification date relative to N days ago or an absolute timestamp |
 | Date Created  | Compare creation date relative to N days ago or an absolute timestamp     |
+
+Every condition has a **NOT** toggle. When active, the condition is inverted — the rule only matches items that do _not_ satisfy it. This is useful for excluding specific files or folders, for example ignoring a destination subfolder that your own rules create:
+
+- Kind = Folder
+- Name (glob) **NOT** matching `2026`
+- → Move to Archive/
 
 ### Actions
 
