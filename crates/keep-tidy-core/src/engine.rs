@@ -61,7 +61,12 @@ impl CompiledRule {
         let mut regexes = Vec::new();
 
         for (i, condition) in rule.conditions.iter().enumerate() {
-            match condition {
+            // Unwrap Not so the inner glob/regex is compiled under the same index.
+            let inner = match condition {
+                Condition::Not(c) => c.as_ref(),
+                c => c,
+            };
+            match inner {
                 Condition::NameGlob(pattern) => {
                     if let Ok(glob) = Glob::new(pattern) {
                         let mut builder = GlobSetBuilder::new();
@@ -216,6 +221,12 @@ impl RuleEngine {
                     format_date_ref(date_ref),
                     file_dt.format("%Y-%m-%d %H:%M")
                 );
+                matched
+            }
+
+            Condition::Not(inner) => {
+                let matched = !self.check_condition(idx, inner, compiled, info);
+                debug!("[rule '{rule}'] [{idx}] NOT → {matched}");
                 matched
             }
         };

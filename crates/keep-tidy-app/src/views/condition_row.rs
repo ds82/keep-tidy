@@ -6,30 +6,57 @@ use crate::message::Message;
 use crate::theme;
 
 pub fn view(idx: usize, condition: &Condition) -> Element<'_, Message> {
+    let (inverted, inner) = match condition {
+        Condition::Not(c) => (true, c.as_ref()),
+        c => (false, c),
+    };
+
     let type_picker = pick_list(
         condition_types(),
-        Some(condition_type_label(condition)),
-        move |label| Message::EditorUpdateCondition(idx, default_for_label(label)),
+        Some(condition_type_label(inner)),
+        move |label| {
+            let new_cond = default_for_label(label);
+            Message::EditorUpdateCondition(
+                idx,
+                if inverted { Condition::Not(Box::new(new_cond)) } else { new_cond },
+            )
+        },
     )
     .width(140)
     .padding([6, 10])
     .text_size(14)
     .style(theme::dark_pick);
 
-    let editor = condition_editor(idx, condition);
+    let not_btn = button(text("NOT").size(12).color(if inverted { theme::ACCENT } else { theme::TEXT_DIM }))
+        .on_press(Message::EditorUpdateCondition(
+            idx,
+            if inverted {
+                inner.clone()
+            } else {
+                Condition::Not(Box::new(condition.clone()))
+            },
+        ))
+        .padding([3, 8])
+        .style(theme::btn_ghost(if inverted { theme::ACCENT } else { theme::TEXT_DIM }));
+
+    let editor = condition_editor(idx, inner, inverted);
 
     let remove_btn = button(text("×").size(16).color(theme::DANGER))
         .on_press(Message::EditorRemoveCondition(idx))
         .padding([3, 8])
         .style(theme::btn_ghost(theme::DANGER));
 
-    row![type_picker, editor, remove_btn]
+    row![type_picker, not_btn, editor, remove_btn]
         .spacing(6)
         .align_y(iced::Alignment::Center)
         .into()
 }
 
-fn condition_editor(idx: usize, condition: &Condition) -> Element<'_, Message> {
+fn condition_editor(idx: usize, condition: &Condition, inverted: bool) -> Element<'_, Message> {
+    let wrap = move |c: Condition| -> Condition {
+        if inverted { Condition::Not(Box::new(c)) } else { c }
+    };
+
     match condition {
         Condition::NameGlob(s) | Condition::NameRegex(s) => {
             let c = condition.clone();
@@ -40,7 +67,7 @@ fn condition_editor(idx: usize, condition: &Condition) -> Element<'_, Message> {
                         Condition::NameRegex(_) => Condition::NameRegex(new),
                         _ => unreachable!(),
                     };
-                    Message::EditorUpdateCondition(idx, updated)
+                    Message::EditorUpdateCondition(idx, wrap(updated))
                 })
                 .width(200)
                 .padding([6, 10])
@@ -52,7 +79,7 @@ fn condition_editor(idx: usize, condition: &Condition) -> Element<'_, Message> {
             let s = s.clone();
             text_input("pdf", &s)
                 .on_input(move |new| {
-                    Message::EditorUpdateCondition(idx, Condition::Extension(new))
+                    Message::EditorUpdateCondition(idx, wrap(Condition::Extension(new)))
                 })
                 .width(100)
                 .padding([6, 10])
@@ -70,7 +97,7 @@ fn condition_editor(idx: usize, condition: &Condition) -> Element<'_, Message> {
                         "Any"    => FileKind::Any,
                         _        => FileKind::File,
                     };
-                    Message::EditorUpdateCondition(idx, Condition::Kind(kind))
+                    Message::EditorUpdateCondition(idx, wrap(Condition::Kind(kind)))
                 },
             )
             .width(100)
@@ -91,7 +118,7 @@ fn condition_editor(idx: usize, condition: &Condition) -> Element<'_, Message> {
                 pick_list(ops(), Some(op_label(op)), move |label| {
                     Message::EditorUpdateCondition(
                         idx,
-                        Condition::Size(op_from_label(label), val_c, unit_c.clone()),
+                        wrap(Condition::Size(op_from_label(label), val_c, unit_c.clone())),
                     )
                 })
                 .width(80)
@@ -103,7 +130,7 @@ fn condition_editor(idx: usize, condition: &Condition) -> Element<'_, Message> {
                         let v = s.parse().unwrap_or(0.0);
                         Message::EditorUpdateCondition(
                             idx,
-                            Condition::Size(op_c.clone(), v, unit2.clone()),
+                            wrap(Condition::Size(op_c.clone(), v, unit2.clone())),
                         )
                     })
                     .width(80)
@@ -116,7 +143,7 @@ fn condition_editor(idx: usize, condition: &Condition) -> Element<'_, Message> {
                     move |label| {
                         Message::EditorUpdateCondition(
                             idx,
-                            Condition::Size(op2.clone(), val_c, unit_from_label(label)),
+                            wrap(Condition::Size(op2.clone(), val_c, unit_from_label(label))),
                         )
                     }
                 )
@@ -138,11 +165,11 @@ fn condition_editor(idx: usize, condition: &Condition) -> Element<'_, Message> {
                 pick_list(ops(), Some(op_label(op)), move |label| {
                     Message::EditorUpdateCondition(
                         idx,
-                        if is_mod {
+                        wrap(if is_mod {
                             Condition::DateModified(op_from_label(label), DateRef::DaysAgo(days))
                         } else {
                             Condition::DateCreated(op_from_label(label), DateRef::DaysAgo(days))
-                        },
+                        }),
                     )
                 })
                 .width(80)
@@ -154,11 +181,11 @@ fn condition_editor(idx: usize, condition: &Condition) -> Element<'_, Message> {
                         let d = s.parse().unwrap_or(0);
                         Message::EditorUpdateCondition(
                             idx,
-                            if is_mod {
+                            wrap(if is_mod {
                                 Condition::DateModified(op2.clone(), DateRef::DaysAgo(d))
                             } else {
                                 Condition::DateCreated(op2.clone(), DateRef::DaysAgo(d))
-                            },
+                            }),
                         )
                     })
                     .width(60)
@@ -171,6 +198,7 @@ fn condition_editor(idx: usize, condition: &Condition) -> Element<'_, Message> {
             .align_y(iced::Alignment::Center)
             .into()
         }
+        Condition::Not(_) => unreachable!("Not is unwrapped before calling condition_editor"),
     }
 }
 
@@ -190,6 +218,7 @@ fn condition_type_label(c: &Condition) -> &'static str {
         Condition::Size(..)         => "Size",
         Condition::DateModified(..) => "Date Modified",
         Condition::DateCreated(..)  => "Date Created",
+        Condition::Not(_)           => "Name (glob)",
     }
 }
 

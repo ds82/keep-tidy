@@ -61,6 +61,7 @@ pub enum Condition {
     Size(CompareOp, f64, SizeUnit),
     DateModified(CompareOp, DateRef),
     DateCreated(CompareOp, DateRef),
+    Not(Box<Condition>),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
