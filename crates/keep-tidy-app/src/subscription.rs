@@ -45,7 +45,7 @@ pub fn file_watcher_subscription(config: &Config) -> Subscription<Message> {
 
                 let Some((watched_path, compiled)) = compiled_folders
                     .iter()
-                    .find(|(p, _)| event.path.starts_with(p))
+                    .find(|(p, _)| event.path.parent() == Some(p.as_path()))
                 else {
                     continue;
                 };

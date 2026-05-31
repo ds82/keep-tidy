@@ -300,15 +300,6 @@ async fn run_rule_on_folder(
     };
 
     while let Ok(Some(entry)) = read_dir.next_entry().await {
-        // Skip directories — renaming a dir into a subfolder of itself causes EINVAL
-        let file_type = match entry.file_type().await {
-            Ok(ft) => ft,
-            Err(_) => continue,
-        };
-        if !file_type.is_file() {
-            continue;
-        }
-
         let path = entry.path();
         let info = match FileInfo::from_path(&path) {
             Ok(i) => i,
