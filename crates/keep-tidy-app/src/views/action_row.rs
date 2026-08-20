@@ -1,165 +1,184 @@
 use std::path::PathBuf;
-use iced::widget::{button, pick_list, row, text, text_input};
-use iced::Element;
+
 use keep_tidy_core::{Action, RenamePattern, SortSubfolderBy};
 
-use crate::message::Message;
-use crate::theme;
+use crate::palette;
 
-pub fn view(idx: usize, action: &Action) -> Element<'_, Message> {
-    let type_picker = pick_list(
-        action_types(),
-        Some(action_type_label(action)),
-        move |label| Message::EditorUpdateAction(idx, default_action_for_label(label)),
-    )
-    .width(160)
-    .padding([6, 10])
-    .text_size(14)
-    .style(theme::dark_pick);
+/// Returns true if the row requested its own removal.
+pub fn show(ui: &mut egui::Ui, idx: usize, action: &mut Action) -> bool {
+    let current_label = action_type_label(action);
+    let mut remove = false;
 
-    let editor = action_editor(idx, action);
+    ui.horizontal(|ui| {
+        // ── Type picker ──────────────────────────────────────────────
+        egui::ComboBox::new(("action_type", idx), "")
+            .selected_text(current_label)
+            .width(150.0)
+            .show_ui(ui, |ui| {
+                for &label in action_types() {
+                    if ui.selectable_label(current_label == label, label).clicked() {
+                        *action = default_action_for_label(label);
+                    }
+                }
+            });
 
-    let remove_btn = button(text("×").size(16).color(theme::DANGER))
-        .on_press(Message::EditorRemoveAction(idx))
-        .padding([3, 8])
-        .style(theme::btn_ghost(theme::DANGER));
+        // ── Editor ───────────────────────────────────────────────────
+        action_editor(ui, idx, action);
 
-    row![type_picker, editor, remove_btn]
-        .spacing(6)
-        .align_y(iced::Alignment::Center)
-        .into()
+        // ── Remove button ────────────────────────────────────────────
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add(
+                    egui::Button::new(
+                        egui::RichText::new("×").color(palette::DANGER).size(17.0),
+                    )
+                    .fill(egui::Color32::TRANSPARENT)
+                    .frame(false),
+                )
+                .clicked()
+            {
+                remove = true;
+            }
+        });
+    });
+
+    remove
 }
 
-fn action_editor(idx: usize, action: &Action) -> Element<'_, Message> {
+fn action_editor(ui: &mut egui::Ui, idx: usize, action: &mut Action) {
     match action {
         Action::MoveToFolder(p) | Action::CopyToFolder(p) => {
-            let s = p.to_string_lossy().to_string();
-            let a = action.clone();
-            text_input("destination path…", &s)
-                .on_input(move |new| {
-                    let updated = match &a {
-                        Action::MoveToFolder(_) => Action::MoveToFolder(PathBuf::from(&new)),
-                        Action::CopyToFolder(_) => Action::CopyToFolder(PathBuf::from(&new)),
-                        _ => unreachable!(),
-                    };
-                    Message::EditorUpdateAction(idx, updated)
-                })
-                .width(240)
-                .padding([6, 10])
-                .size(14)
-                .style(theme::dark_input)
-                .into()
+            let mut s = p.to_string_lossy().into_owned();
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut s)
+                        .hint_text("destination path…")
+                        .desired_width(220.0)
+                        .font(egui::FontId::proportional(15.0)),
+                )
+                .changed()
+            {
+                *p = PathBuf::from(&s);
+            }
         }
         Action::Rename(RenamePattern(s)) => {
-            let s = s.clone();
-            text_input("{name}_{date}.{ext}", &s)
-                .on_input(move |new| {
-                    Message::EditorUpdateAction(idx, Action::Rename(RenamePattern(new)))
-                })
-                .width(200)
-                .padding([6, 10])
-                .size(14)
-                .style(theme::dark_input)
-                .into()
+            ui.add(
+                egui::TextEdit::singleline(s)
+                    .hint_text("{name}_{date}.{ext}")
+                    .desired_width(180.0)
+                    .font(egui::FontId::proportional(15.0)),
+            );
         }
         Action::MoveToTrash => {
-            text("moves file to Trash").size(13).color(theme::TEXT_DIM).into()
+            ui.label(
+                egui::RichText::new("moves file to Trash")
+                    .color(palette::TEXT_DIM)
+                    .size(14.0),
+            );
         }
         Action::RunScript(s) => {
-            let s = s.clone();
-            text_input("shell command (%f = file path)", &s)
-                .on_input(move |new| Message::EditorUpdateAction(idx, Action::RunScript(new)))
-                .width(280)
-                .padding([6, 10])
-                .size(14)
-                .style(theme::dark_input)
-                .into()
+            ui.add(
+                egui::TextEdit::singleline(s)
+                    .hint_text("shell command (%f = file path)")
+                    .desired_width(260.0)
+                    .font(egui::FontId::proportional(15.0)),
+            );
         }
         Action::SortIntoSubfolder(by) => {
-            let (label, val) = match by {
-                SortSubfolderBy::DatePattern(s) => ("Date Pattern", s.clone()),
-                SortSubfolderBy::NamePrefix(n)  => ("Name Prefix",  n.to_string()),
-                SortSubfolderBy::Extension      => ("Extension",     String::new()),
-            };
-            let by_c = by.clone();
-            row![
-                pick_list(
-                    vec!["Date Pattern", "Name Prefix", "Extension"],
-                    Some(label),
-                    move |l| {
-                        let new_by = match l {
-                            "Name Prefix" => SortSubfolderBy::NamePrefix(1),
-                            "Extension"   => SortSubfolderBy::Extension,
-                            _             => SortSubfolderBy::DatePattern("%Y/%m".into()),
-                        };
-                        Message::EditorUpdateAction(idx, Action::SortIntoSubfolder(new_by))
+            let current = sort_label(by);
+            egui::ComboBox::new(("sort_by", idx), "")
+                .selected_text(current)
+                .width(120.0)
+                .show_ui(ui, |ui| {
+                    for label in ["Date Pattern", "Name Prefix", "Extension"] {
+                        if ui.selectable_label(current == label, label).clicked() {
+                            *by = match label {
+                                "Name Prefix" => SortSubfolderBy::NamePrefix(1),
+                                "Extension" => SortSubfolderBy::Extension,
+                                _ => SortSubfolderBy::DatePattern("%Y/%m".into()),
+                            };
+                        }
                     }
-                )
-                .width(130)
-                .padding([6, 10])
-                .text_size(14)
-                .style(theme::dark_pick),
-                text_input("value", &val)
-                    .on_input(move |new| {
-                        let new_by = match &by_c {
-                            SortSubfolderBy::DatePattern(_) => SortSubfolderBy::DatePattern(new),
-                            SortSubfolderBy::NamePrefix(_)  => {
-                                SortSubfolderBy::NamePrefix(new.parse().unwrap_or(1))
-                            }
-                            SortSubfolderBy::Extension => SortSubfolderBy::Extension,
-                        };
-                        Message::EditorUpdateAction(idx, Action::SortIntoSubfolder(new_by))
-                    })
-                    .width(120)
-                    .padding([6, 10])
-                    .size(14)
-                    .style(theme::dark_input),
-            ]
-            .spacing(4)
-            .into()
+                });
+
+            match by {
+                SortSubfolderBy::DatePattern(s) => {
+                    ui.add(
+                        egui::TextEdit::singleline(s)
+                            .hint_text("%Y/%m")
+                            .desired_width(90.0)
+                            .font(egui::FontId::proportional(15.0)),
+                    );
+                }
+                SortSubfolderBy::NamePrefix(n) => {
+                    let mut s = n.to_string();
+                    if ui
+                        .add(
+                            egui::TextEdit::singleline(&mut s)
+                                .desired_width(50.0)
+                                .font(egui::FontId::proportional(15.0)),
+                        )
+                        .changed()
+                    {
+                        *n = s.parse().unwrap_or(*n);
+                    }
+                }
+                SortSubfolderBy::Extension => {}
+            }
         }
         Action::Notify(s) => {
-            let s = s.clone();
-            text_input("message (%f = filename)", &s)
-                .on_input(move |new| Message::EditorUpdateAction(idx, Action::Notify(new)))
-                .width(240)
-                .padding([6, 10])
-                .size(14)
-                .style(theme::dark_input)
-                .into()
+            ui.add(
+                egui::TextEdit::singleline(s)
+                    .hint_text("message (%f = filename)")
+                    .desired_width(220.0)
+                    .font(egui::FontId::proportional(15.0)),
+            );
         }
     }
 }
 
-fn action_types() -> Vec<&'static str> {
-    vec![
-        "Move to Folder", "Copy to Folder", "Rename",
-        "Move to Trash", "Run Script", "Sort into Subfolder", "Notify",
+fn action_types() -> &'static [&'static str] {
+    &[
+        "Move to Folder",
+        "Copy to Folder",
+        "Rename",
+        "Move to Trash",
+        "Run Script",
+        "Sort into Subfolder",
+        "Notify",
     ]
 }
 
 fn action_type_label(a: &Action) -> &'static str {
     match a {
-        Action::MoveToFolder(_)      => "Move to Folder",
-        Action::CopyToFolder(_)      => "Copy to Folder",
-        Action::Rename(_)            => "Rename",
-        Action::MoveToTrash          => "Move to Trash",
-        Action::RunScript(_)         => "Run Script",
+        Action::MoveToFolder(_) => "Move to Folder",
+        Action::CopyToFolder(_) => "Copy to Folder",
+        Action::Rename(_) => "Rename",
+        Action::MoveToTrash => "Move to Trash",
+        Action::RunScript(_) => "Run Script",
         Action::SortIntoSubfolder(_) => "Sort into Subfolder",
-        Action::Notify(_)            => "Notify",
+        Action::Notify(_) => "Notify",
+    }
+}
+
+fn sort_label(by: &SortSubfolderBy) -> &'static str {
+    match by {
+        SortSubfolderBy::DatePattern(_) => "Date Pattern",
+        SortSubfolderBy::NamePrefix(_) => "Name Prefix",
+        SortSubfolderBy::Extension => "Extension",
     }
 }
 
 fn default_action_for_label(label: &str) -> Action {
     match label {
-        "Copy to Folder"      => Action::CopyToFolder(PathBuf::new()),
-        "Rename"              => Action::Rename(RenamePattern("{name}.{ext}".into())),
-        "Move to Trash"       => Action::MoveToTrash,
-        "Run Script"          => Action::RunScript(String::new()),
+        "Copy to Folder" => Action::CopyToFolder(PathBuf::new()),
+        "Rename" => Action::Rename(RenamePattern("{name}.{ext}".into())),
+        "Move to Trash" => Action::MoveToTrash,
+        "Run Script" => Action::RunScript(String::new()),
         "Sort into Subfolder" => {
             Action::SortIntoSubfolder(SortSubfolderBy::DatePattern("%Y/%m".into()))
         }
-        "Notify"              => Action::Notify("Processed %f".into()),
-        _                     => Action::MoveToFolder(PathBuf::new()),
+        "Notify" => Action::Notify("Processed %f".into()),
+        _ => Action::MoveToFolder(PathBuf::new()),
     }
 }

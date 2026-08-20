@@ -1,16 +1,29 @@
-use iced::Color;
+use egui::{Color32, FontFamily, FontId, RichText};
 
-// Dark theme palette — inspired by xmodits (https://github.com/B0ney/xmodits)
-// Three layered backgrounds: darkest → mid → lightest raised surface
-pub const BG:       Color = Color { r: 0.0824, g: 0.0824, b: 0.0824, a: 1.0 }; // #151515
-pub const MG:       Color = Color { r: 0.1529, g: 0.1529, b: 0.1529, a: 1.0 }; // #272727
-pub const FG:       Color = Color { r: 0.2078, g: 0.2078, b: 0.2078, a: 1.0 }; // #353535
+// macOS dark-mode system colors
+pub const BG: Color32 = Color32::from_rgb(28, 28, 30);      // systemBackground
+pub const MG: Color32 = Color32::from_rgb(44, 44, 46);      // secondarySystemBackground
+pub const FG: Color32 = Color32::from_rgb(58, 58, 60);      // tertiarySystemBackground
+pub const BORDER: Color32 = Color32::from_rgb(84, 84, 88);  // separator
+pub const ACCENT: Color32 = Color32::from_rgb(10, 132, 255); // macOS dark mode system blue
+pub const TEXT: Color32 = Color32::from_rgb(224, 224, 224);
+pub const TEXT_DIM: Color32 = Color32::from_rgb(142, 142, 147); // secondaryLabel
+pub const DANGER: Color32 = Color32::from_rgb(255, 69, 58);  // systemRed
+pub const SUCCESS: Color32 = Color32::from_rgb(48, 209, 88); // systemGreen
 
-pub const BORDER:   Color = Color { r: 0.3333, g: 0.3333, b: 0.3333, a: 1.0 }; // #555555
-pub const ACCENT:   Color = Color { r: 0.7294, g: 0.5176, b: 0.9882, a: 1.0 }; // #BA84FC
-pub const TEXT:     Color = Color { r: 0.8784, g: 0.8784, b: 0.8784, a: 1.0 }; // #E0E0E0
-pub const TEXT_DIM: Color = Color { r: 0.5569, g: 0.5569, b: 0.5765, a: 1.0 }; // #8E8E93
+pub const ROUNDING: f32 = 6.0;
 
-pub const DANGER:   Color = Color { r: 1.0,    g: 0.3333, b: 0.3333, a: 1.0 }; // #FF5555
-pub const SUCCESS:  Color = Color { r: 0.2863, g: 0.9216, b: 0.4784, a: 1.0 }; // #49EB7A
+// ── Phosphor icon helpers ────────────────────────────────────────────────────
 
+pub const ICON_PLAY: char = '\u{E3D0}';
+pub const ICON_PENCIL: char = '\u{E3B4}';
+pub const ICON_TRASH: char = '\u{E4A6}';
+pub const ICON_PLUS: char = '\u{E3D4}';
+pub const ICON_X: char = '\u{E4F6}';
+pub const ICON_X_CIRCLE: char = '\u{E4F8}';
+pub const ICON_ARROW_RIGHT: char = '\u{E06C}';
+
+pub fn icon(cp: char, size: f32) -> RichText {
+    RichText::new(cp.to_string())
+        .font(FontId::new(size, FontFamily::Name("Phosphor".into())))
+}

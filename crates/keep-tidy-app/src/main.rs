@@ -1,34 +1,39 @@
 mod app;
-mod font;
-mod icon;
 mod message;
-mod subscription;
-mod theme;
+mod palette;
 mod views;
 
 use app::AppState;
-use iced::window;
 
 const ICON_BYTES: &[u8] = include_bytes!("../assets/icon.png");
 
-fn main() -> iced::Result {
+fn main() -> Result<(), eframe::Error> {
     env_logger::init();
 
-    let icon = window::icon::from_file_data(ICON_BYTES, None).ok();
+    let icon = load_icon();
 
-    iced::application(AppState::title, AppState::update, AppState::view)
-        .subscription(AppState::subscription)
-        .theme(|_| iced::Theme::Dark)
-        .font(font::BYTES_REGULAR)
-        .font(font::BYTES_MEDIUM)
-        .font(font::BYTES_BOLD)
-        .font(font::BYTES_ICONS)
-        .default_font(font::REGULAR)
-        .antialiasing(true)
-        .window(window::Settings {
-            size: (1100.0, 720.0).into(),
-            icon,
-            ..Default::default()
-        })
-        .run_with(AppState::new)
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1100.0, 720.0])
+            .with_title("keep-tidy")
+            .with_icon(std::sync::Arc::new(icon)),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "keep-tidy",
+        options,
+        Box::new(|cc| Ok(Box::new(AppState::new(cc)))),
+    )
+}
+
+fn load_icon() -> egui::IconData {
+    use image::GenericImageView;
+    let img = image::load_from_memory(ICON_BYTES).expect("icon PNG");
+    let (w, h) = img.dimensions();
+    egui::IconData {
+        rgba: img.into_rgba8().into_raw(),
+        width: w,
+        height: h,
+    }
 }

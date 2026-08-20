@@ -1,163 +1,169 @@
-use iced::widget::{
-    button, column, container, pick_list, row, scrollable, text, text_input, Space,
-};
-use iced::{Element, Length};
-use keep_tidy_core::ConditionLogic;
+use keep_tidy_core::{Action, Condition, ConditionLogic};
 
 use crate::app::RuleEditorState;
-use crate::font;
 use crate::message::Message;
-use crate::theme;
+use crate::palette;
 use crate::views::{action_row, condition_row};
 
-pub fn view(editor: &RuleEditorState) -> Element<'_, Message> {
+pub fn show(ctx: &egui::Context, editor: &mut RuleEditorState, msgs: &mut Vec<Message>) {
     let title = if editor.rule_id.is_none() { "New Rule" } else { "Edit Rule" };
 
-    // ── Name ─────────────────────────────────────────────────────────
-    let name_section = column![
-        section_label("NAME"),
-        text_input("Rule name…", &editor.draft.name)
-            .on_input(Message::EditorSetName)
-            .padding([8, 12])
-            .size(14)
-            .style(theme::dark_input),
-    ]
-    .spacing(6);
+    // Dim background overlay
+    let screen = ctx.screen_rect();
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Background,
+        egui::Id::new("modal_backdrop"),
+    ));
+    painter.rect_filled(screen, 0.0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 160));
 
-    // ── Conditions ───────────────────────────────────────────────────
-    let logic_picker = row![
-        text("Match").size(14).color(theme::TEXT_DIM),
-        pick_list(
-            vec!["All conditions", "Any condition"],
-            Some(match editor.draft.condition_logic {
-                ConditionLogic::All => "All conditions",
-                ConditionLogic::Any => "Any condition",
-            }),
-            |label| {
-                Message::EditorSetLogic(if label == "All conditions" {
-                    ConditionLogic::All
-                } else {
-                    ConditionLogic::Any
-                })
-            },
+    egui::Window::new(title)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+        .fixed_size(egui::vec2(560.0, 0.0))
+        .frame(
+            egui::Frame::window(&ctx.style())
+                .fill(palette::FG)
+                .stroke(egui::Stroke::new(1.0, palette::BORDER))
+                .rounding(10.0)
+                .shadow(egui::Shadow {
+                    offset: egui::vec2(0.0, 8.0),
+                    blur: 32.0,
+                    spread: 0.0,
+                    color: egui::Color32::from_rgba_unmultiplied(0, 0, 0, 140),
+                }),
         )
-        .width(160)
-        .text_size(14)
-        .padding([6, 10])
-        .style(theme::dark_pick),
-    ]
-    .spacing(8)
-    .align_y(iced::Alignment::Center);
+        .show(ctx, |ui| {
+            ui.set_width(560.0);
+            ui.spacing_mut().item_spacing.y = 8.0;
 
-    let mut cond_col = column![].spacing(6);
-    for (i, cond) in editor.draft.conditions.iter().enumerate() {
-        cond_col = cond_col.push(condition_row::view(i, cond));
-    }
+            // ── Name ─────────────────────────────────────────────────
+            section_label(ui, "NAME");
+            ui.add(
+                egui::TextEdit::singleline(&mut editor.draft.name)
+                    .hint_text("Rule name…")
+                    .desired_width(f32::INFINITY)
+                    .font(egui::FontId::proportional(15.0)),
+            );
 
-    let when_section = column![
-        row![
-            section_label("WHEN"),
-            Space::with_width(Length::Fill),
-            logic_picker,
-        ]
-        .align_y(iced::Alignment::Center),
-        container(
-            column![
-                scrollable(cond_col).height(Length::Shrink),
-                ghost_btn("+ Add Condition", theme::ACCENT, Message::EditorAddCondition),
-            ]
-            .spacing(8)
-            .padding([6, 0]),
-        )
-        .width(Length::Fill),
-    ]
-    .spacing(8);
+            separator(ui);
 
-    // ── Actions ──────────────────────────────────────────────────────
-    let mut action_col = column![].spacing(6);
-    for (i, action) in editor.draft.actions.iter().enumerate() {
-        action_col = action_col.push(action_row::view(i, action));
-    }
+            // ── When (conditions) ────────────────────────────────────
+            ui.horizontal(|ui| {
+                section_label(ui, "WHEN");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // Logic picker
+                    let logic_label = match editor.draft.condition_logic {
+                        ConditionLogic::All => "All conditions",
+                        ConditionLogic::Any => "Any condition",
+                    };
+                    let mut pending_logic: Option<ConditionLogic> = None;
+                    egui::ComboBox::new("logic_picker", "Match")
+                        .selected_text(logic_label)
+                        .width(140.0)
+                        .show_ui(ui, |ui| {
+                            if ui.selectable_label(logic_label == "All conditions", "All conditions").clicked() {
+                                pending_logic = Some(ConditionLogic::All);
+                            }
+                            if ui.selectable_label(logic_label == "Any condition", "Any condition").clicked() {
+                                pending_logic = Some(ConditionLogic::Any);
+                            }
+                        });
+                    if let Some(l) = pending_logic {
+                        editor.draft.condition_logic = l;
+                    }
+                });
+            });
 
-    let then_section = column![
-        section_label("THEN"),
-        container(
-            column![
-                scrollable(action_col).height(Length::Shrink),
-                ghost_btn("+ Add Action", theme::ACCENT, Message::EditorAddAction),
-            ]
-            .spacing(8)
-            .padding([6, 0]),
-        )
-        .width(Length::Fill),
-    ]
-    .spacing(8);
+            let mut remove_cond: Option<usize> = None;
+            for (i, cond) in editor.draft.conditions.iter_mut().enumerate() {
+                if condition_row::show(ui, i, cond) {
+                    remove_cond = Some(i);
+                }
+            }
+            if let Some(i) = remove_cond {
+                editor.draft.conditions.remove(i);
+            }
 
-    // ── Footer ───────────────────────────────────────────────────────
-    let footer = row![
-        Space::with_width(Length::Fill),
-        button(text("Cancel").size(14).color(theme::TEXT))
-            .on_press(Message::EditorCancel)
-            .padding([8, 18])
-            .style(theme::btn_cancel),
-        button(
-            text("Save Rule")
-                .size(14)
-                .font(font::MEDIUM)
-                .color(iced::Color { r: 0.08, g: 0.08, b: 0.08, a: 1.0 }),
-        )
-        .on_press(Message::EditorSave)
-        .padding([8, 18])
-        .style(theme::btn_save),
-    ]
-    .spacing(8)
-    .align_y(iced::Alignment::Center);
+            if ghost_btn(ui, "+ Add Condition") {
+                editor.draft.conditions.push(Condition::NameGlob(String::new()));
+            }
 
-    // ── Card ─────────────────────────────────────────────────────────
-    let card_body = column![
-        text(title)
-            .size(18)
-            .color(theme::TEXT)
-            .font(font::BOLD),
-        name_section,
-        separator(),
-        when_section,
-        separator(),
-        then_section,
-        separator(),
-        footer,
-    ]
-    .spacing(16)
-    .padding([24, 28])
-    .max_width(580);
+            separator(ui);
 
-    container(container(card_body).style(theme::ct_card))
-        .center(Length::Fill)
-        .style(theme::ct_backdrop)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+            // ── Then (actions) ───────────────────────────────────────
+            section_label(ui, "THEN");
+
+            let mut remove_action: Option<usize> = None;
+            for (i, action) in editor.draft.actions.iter_mut().enumerate() {
+                if action_row::show(ui, i, action) {
+                    remove_action = Some(i);
+                }
+            }
+            if let Some(i) = remove_action {
+                editor.draft.actions.remove(i);
+            }
+
+            if ghost_btn(ui, "+ Add Action") {
+                editor.draft.actions.push(Action::MoveToTrash);
+            }
+
+            separator(ui);
+
+            // ── Footer ───────────────────────────────────────────────
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // Save button
+                    let save_btn = egui::Button::new(
+                        egui::RichText::new("Save Rule").color(palette::BG).size(15.0).strong(),
+                    )
+                    .fill(palette::ACCENT)
+                    .stroke(egui::Stroke::NONE)
+                    .rounding(palette::ROUNDING)
+                    .min_size(egui::vec2(90.0, 32.0));
+                    if ui.add(save_btn).clicked() {
+                        msgs.push(Message::EditorSave);
+                    }
+
+                    ui.add_space(4.0);
+
+                    // Cancel button
+                    let cancel_btn = egui::Button::new(
+                        egui::RichText::new("Cancel").color(palette::TEXT).size(15.0),
+                    )
+                    .fill(palette::MG)
+                    .stroke(egui::Stroke::new(1.0, palette::BORDER))
+                    .rounding(palette::ROUNDING)
+                    .min_size(egui::vec2(70.0, 32.0));
+                    if ui.add(cancel_btn).clicked() {
+                        msgs.push(Message::EditorCancel);
+                    }
+                });
+            });
+        });
 }
 
-fn separator<'a>() -> Element<'a, Message> {
-    container(Space::new(Length::Fill, 1))
-        .width(Length::Fill)
-        .style(theme::ct_separator)
-        .into()
+fn section_label(ui: &mut egui::Ui, label: &str) {
+    ui.label(
+        egui::RichText::new(label)
+            .color(palette::TEXT_DIM)
+            .size(12.0)
+            .strong(),
+    );
 }
 
-fn section_label(label: &str) -> Element<'static, Message> {
-    text(label.to_owned())
-        .size(12)
-        .color(theme::TEXT_DIM)
-        .font(font::BOLD)
-        .into()
+fn separator(ui: &mut egui::Ui) {
+    ui.add_space(4.0);
+    ui.separator();
+    ui.add_space(4.0);
 }
 
-fn ghost_btn(label: &'static str, color: iced::Color, msg: Message) -> Element<'static, Message> {
-    button(text(label).size(14).color(color))
-        .on_press(msg)
-        .padding([5, 10])
-        .style(theme::btn_ghost(color))
-        .into()
+fn ghost_btn(ui: &mut egui::Ui, label: &str) -> bool {
+    ui.add(
+        egui::Button::new(egui::RichText::new(label).color(palette::ACCENT).size(15.0))
+            .fill(egui::Color32::TRANSPARENT)
+            .stroke(egui::Stroke::new(1.0, palette::ACCENT))
+            .rounding(palette::ROUNDING),
+    )
+    .clicked()
 }

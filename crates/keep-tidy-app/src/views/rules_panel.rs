@@ -1,137 +1,180 @@
 use std::collections::VecDeque;
-use iced::widget::{button, checkbox, column, container, row, scrollable, text, Space};
-use iced::{Element, Length};
+
+use egui::ScrollArea;
 use keep_tidy_core::{Rule, WatchedFolder};
 
-use crate::font;
-use crate::icon;
 use crate::message::{ActionResult, Message};
-use crate::theme;
+use crate::palette;
 
-pub fn view<'a>(
-    folder: Option<&'a WatchedFolder>,
-    activity_log: &'a VecDeque<ActionResult>,
-) -> Element<'a, Message> {
+pub fn show(
+    ui: &mut egui::Ui,
+    folder: Option<&WatchedFolder>,
+    activity_log: &VecDeque<ActionResult>,
+    msgs: &mut Vec<Message>,
+) {
     let Some(folder) = folder else {
-        return container(
-            column![
-                text("No folder selected").size(16).color(theme::TEXT_DIM),
-                text("Pick a folder from the sidebar to manage its rules.")
-                    .size(14)
-                    .color(theme::TEXT_DIM),
-            ]
-            .spacing(6)
-            .align_x(iced::Alignment::Center),
-        )
-        .center(Length::Fill)
-        .style(theme::ct_panel)
-        .into();
+        ui.centered_and_justified(|ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(ui.available_height() / 2.0 - 30.0);
+                ui.label(
+                    egui::RichText::new("No folder selected")
+                        .color(palette::TEXT_DIM)
+                        .size(17.0),
+                );
+                ui.add_space(4.0);
+                ui.label(
+                    egui::RichText::new("Pick a folder from the sidebar to manage its rules.")
+                        .color(palette::TEXT_DIM)
+                        .size(15.0),
+                );
+            });
+        });
+        return;
     };
 
     let path_str = folder.path.to_string_lossy().into_owned();
 
-    let folder_header = text(path_str).size(12).color(theme::TEXT_DIM);
+    egui::Frame::none()
+        .inner_margin(egui::Margin::symmetric(24.0, 20.0))
+        .show(ui, |ui| {
+            // Folder path header
+            ui.label(egui::RichText::new(&path_str).color(palette::TEXT_DIM).size(15.0));
+            ui.add_space(12.0);
 
-    // ── Rules ─────────────────────────────────────────────────────────
-    let mut rules_list = column![].spacing(6);
-    if folder.rules.is_empty() {
-        rules_list = rules_list.push(
-            text("No rules yet. Add one below.")
-                .size(14)
-                .color(theme::TEXT_DIM),
-        );
-    } else {
-        for rule in &folder.rules {
-            rules_list = rules_list.push(rule_card(rule));
-        }
-    }
+            // ── Rules section ───────────────────────────────────────
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new("RULES")
+                        .color(palette::TEXT_DIM)
+                        .size(15.0)
+                        .strong(),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let add = egui::Button::new(
+                        egui::RichText::new("+ Add Rule").color(palette::ACCENT).size(15.0),
+                    )
+                    .fill(egui::Color32::TRANSPARENT)
+                    .stroke(egui::Stroke::new(1.0, palette::ACCENT))
+                    .rounding(palette::ROUNDING);
+                    if ui.add(add).clicked() {
+                        msgs.push(Message::AddRule);
+                    }
+                });
+            });
 
-    let rules_section = column![
-        row![
-            section_label("RULES"),
-            Space::with_width(Length::Fill),
-            ghost_btn("+ Add Rule", theme::ACCENT, Message::AddRule),
-        ]
-        .align_y(iced::Alignment::Center),
-        scrollable(rules_list).height(Length::FillPortion(3)),
-    ]
-    .spacing(8);
+            ui.add_space(8.0);
 
-    // ── Activity log ──────────────────────────────────────────────────
-    let mut log_col = column![].spacing(3);
-    if activity_log.is_empty() {
-        log_col = log_col.push(
-            text("No activity yet.").size(13).color(theme::TEXT_DIM),
-        );
-    } else {
-        for entry in activity_log.iter().rev().take(50) {
-            log_col = log_col.push(log_entry(entry));
-        }
-    }
+            let rules_height = ui.available_height() * 0.6;
+            ScrollArea::vertical()
+                .id_salt("rules_scroll")
+                .max_height(rules_height)
+                .show(ui, |ui| {
+                    if folder.rules.is_empty() {
+                        ui.label(
+                            egui::RichText::new("No rules yet. Add one below.")
+                                .color(palette::TEXT_DIM)
+                                .size(15.0),
+                        );
+                    } else {
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        for rule in &folder.rules {
+                            rule_card(ui, rule, msgs);
+                        }
+                    }
+                });
 
-    let log_section = column![
-        section_label("ACTIVITY"),
-        container(scrollable(log_col).height(Length::FillPortion(1)))
-            .width(Length::Fill)
-            .padding([8, 10])
-            .style(theme::ct_log),
-    ]
-    .spacing(8);
+            ui.add_space(16.0);
 
-    let content = column![folder_header, rules_section, log_section]
-        .spacing(20)
-        .padding([20, 24])
-        .height(Length::Fill);
+            // ── Activity section ────────────────────────────────────
+            ui.label(
+                egui::RichText::new("ACTIVITY")
+                    .color(palette::TEXT_DIM)
+                    .size(15.0)
+                    .strong(),
+            );
+            ui.add_space(6.0);
 
-    container(content)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(theme::ct_panel)
-        .into()
+            let log_frame = egui::Frame::none()
+                .fill(palette::MG)
+                .stroke(egui::Stroke::new(1.0, palette::BORDER))
+                .rounding(palette::ROUNDING)
+                .inner_margin(egui::Margin::symmetric(10.0, 8.0));
+
+            log_frame.show(ui, |ui| {
+                ScrollArea::vertical()
+                    .id_salt("activity_scroll")
+                    .max_height(ui.available_height().max(80.0))
+                    .stick_to_bottom(true)
+                    .show(ui, |ui| {
+                        if activity_log.is_empty() {
+                            ui.label(
+                                egui::RichText::new("No activity yet.")
+                                    .color(palette::TEXT_DIM)
+                                    .size(15.0),
+                            );
+                        } else {
+                            ui.spacing_mut().item_spacing.y = 3.0;
+                            for entry in activity_log.iter().rev().take(50) {
+                                log_entry(ui, entry);
+                            }
+                        }
+                    });
+            });
+        });
 }
 
-fn rule_card(rule: &Rule) -> Element<'_, Message> {
+fn rule_card(ui: &mut egui::Ui, rule: &Rule, msgs: &mut Vec<Message>) {
     let id = rule.id;
 
-    let enabled_check = checkbox("", rule.enabled)
-        .on_toggle(move |v| Message::ToggleRule(id, v))
-        .size(20)
-        .style(theme::dark_check);
+    let card_frame = egui::Frame::none()
+        .fill(palette::FG)
+        .stroke(egui::Stroke::new(1.0, palette::BORDER))
+        .rounding(palette::ROUNDING)
+        .inner_margin(egui::Margin::symmetric(14.0, 10.0));
 
-    let name_label = text(&rule.name)
-        .size(15)
-        .color(if rule.enabled { theme::TEXT } else { theme::TEXT_DIM })
-        .font(font::MEDIUM);
+    card_frame.show(ui, |ui| {
+        ui.horizontal(|ui| {
+            // Enabled checkbox
+            let mut enabled = rule.enabled;
+            if ui.checkbox(&mut enabled, "").changed() {
+                msgs.push(Message::ToggleRule(id, enabled));
+            }
 
-    let cond_count = {
-        let n = rule.conditions.len();
-        let label = match n {
-            0 => "no conditions".into(),
-            1 => "1 condition".into(),
-            n => format!("{n} conditions"),
-        };
-        text(label).size(12).color(theme::TEXT_DIM)
-    };
+            ui.add_space(4.0);
 
-    let inner = row![
-        enabled_check,
-        column![name_label, cond_count].spacing(2),
-        Space::with_width(Length::Fill),
-        icon_btn(icon::play(),   theme::SUCCESS,  Message::RunRule(id)),
-        icon_btn(icon::pencil(), theme::TEXT_DIM, Message::EditRule(id)),
-        icon_btn(icon::trash(),  theme::DANGER,   Message::RemoveRule(id)),
-    ]
-    .spacing(10)
-    .align_y(iced::Alignment::Center)
-    .padding([10, 14]);
+            // Rule name + condition count
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                let name_color = if rule.enabled { palette::TEXT } else { palette::TEXT_DIM };
+                ui.label(egui::RichText::new(&rule.name).color(name_color).size(15.0).strong());
 
-    container(inner)
-        .width(Length::Fill)
-        .style(theme::ct_frame)
-        .into()
+                let cond_label = match rule.conditions.len() {
+                    0 => "no conditions".into(),
+                    1 => "1 condition".into(),
+                    n => format!("{n} conditions"),
+                };
+                ui.label(egui::RichText::new(cond_label).color(palette::TEXT_DIM).size(15.0));
+            });
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // Remove
+                if icon_btn(ui, palette::ICON_TRASH, palette::DANGER).clicked() {
+                    msgs.push(Message::RemoveRule(id));
+                }
+                // Edit
+                if icon_btn(ui, palette::ICON_PENCIL, palette::TEXT_DIM).clicked() {
+                    msgs.push(Message::EditRule(id));
+                }
+                // Run
+                if icon_btn(ui, palette::ICON_PLAY, palette::SUCCESS).clicked() {
+                    msgs.push(Message::RunRule(id));
+                }
+            });
+        });
+    });
 }
 
-fn log_entry(entry: &ActionResult) -> Element<'_, Message> {
+fn log_entry(ui: &mut egui::Ui, entry: &ActionResult) {
     let file_name = entry
         .file
         .file_name()
@@ -141,60 +184,33 @@ fn log_entry(entry: &ActionResult) -> Element<'_, Message> {
 
     let (status_icon, status_detail, status_color) = match &entry.outcome {
         Ok(dest) => (
-            icon::arrow_right().size(12),
+            palette::ICON_ARROW_RIGHT,
             dest.file_name().unwrap_or_default().to_string_lossy().to_string(),
-            theme::SUCCESS,
+            palette::SUCCESS,
         ),
-        Err(e) => (
-            icon::x_circle().size(12),
-            e.clone(),
-            theme::DANGER,
-        ),
+        Err(e) => (palette::ICON_X_CIRCLE, e.clone(), palette::DANGER),
     };
 
-    row![
-        text(format!("[{}]", entry.rule_name))
-            .size(12)
-            .color(theme::TEXT_DIM)
-            .font(font::MEDIUM),
-        text(file_name).size(12).color(theme::TEXT),
-        Space::with_width(Length::Fill),
-        status_icon.color(status_color),
-        text(status_detail).size(12).color(status_color),
-    ]
-    .spacing(8)
-    .align_y(iced::Alignment::Center)
-    .into()
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(format!("[{}]", entry.rule_name))
+                .color(palette::TEXT_DIM)
+                .size(15.0)
+                .strong(),
+        );
+        ui.label(egui::RichText::new(&file_name).color(palette::TEXT).size(15.0));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(egui::RichText::new(&status_detail).color(status_color).size(15.0));
+            ui.label(palette::icon(status_icon, 12.0).color(status_color));
+        });
+    });
 }
 
-fn section_label(label: &str) -> Element<'static, Message> {
-    text(label.to_owned())
-        .size(12)
-        .color(theme::TEXT_DIM)
-        .font(font::BOLD)
-        .into()
-}
-
-fn ghost_btn(
-    label: &'static str,
-    color: iced::Color,
-    msg: Message,
-) -> Element<'static, Message> {
-    button(text(label).size(14).color(color))
-        .on_press(msg)
-        .padding([5, 9])
-        .style(theme::btn_ghost(color))
-        .into()
-}
-
-fn icon_btn(
-    ico: iced::widget::Text<'static>,
-    color: iced::Color,
-    msg: Message,
-) -> Element<'static, Message> {
-    button(ico.size(16).color(color))
-        .on_press(msg)
-        .padding([5, 9])
-        .style(theme::btn_ghost(color))
-        .into()
+fn icon_btn(ui: &mut egui::Ui, cp: char, color: egui::Color32) -> egui::Response {
+    ui.add(
+        egui::Button::new(palette::icon(cp, 16.0).color(color))
+            .fill(palette::FG)
+            .stroke(egui::Stroke::new(1.0, color.linear_multiply(0.5)))
+            .rounding(palette::ROUNDING),
+    )
 }

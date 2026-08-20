@@ -1,44 +1,56 @@
-use iced::widget::{button, checkbox, column, container, row, scrollable, text, Space};
-use iced::{Element, Length};
+use egui::ScrollArea;
 use keep_tidy_core::WatchedFolder;
 
 use crate::message::Message;
-use crate::theme;
-use crate::{font, icon};
+use crate::palette;
 
-pub fn view(folders: &[WatchedFolder], selected: Option<usize>) -> Element<'_, Message> {
-    let mut list = column![].spacing(2);
+pub fn show(
+    ui: &mut egui::Ui,
+    folders: &[WatchedFolder],
+    selected: Option<usize>,
+    msgs: &mut Vec<Message>,
+) {
+    ui.with_layout(
+        egui::Layout::top_down_justified(egui::Align::LEFT),
+        |ui| {
+            let available = ui.available_height();
+            ScrollArea::vertical()
+                .max_height(available - 42.0)
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    for (i, folder) in folders.iter().enumerate() {
+                        folder_row(ui, i, folder, selected == Some(i), msgs);
+                    }
+                });
 
-    for (i, folder) in folders.iter().enumerate() {
-        list = list.push(folder_row(i, folder, selected == Some(i)));
-    }
+            ui.add_space(6.0);
+            ui.separator();
+            ui.add_space(4.0);
 
-    let add_btn = button(
-        row![
-            icon::plus().size(14).color(theme::ACCENT),
-            text("Add Folder").size(14).color(theme::ACCENT),
-        ]
-        .spacing(6)
-        .align_y(iced::Alignment::Center),
-    )
-    .on_press(Message::OpenFolderPicker)
-    .width(Length::Fill)
-    .padding([7, 10])
-    .style(theme::btn_ghost(theme::ACCENT));
+            let add_btn = egui::Button::new(
+                egui::RichText::new(format!("{}  Add Folder", palette::ICON_PLUS))
+                    .color(palette::ACCENT)
+                    .size(15.0),
+            )
+            .fill(egui::Color32::TRANSPARENT)
+            .stroke(egui::Stroke::new(1.0, palette::ACCENT))
+            .rounding(palette::ROUNDING)
+            .min_size(egui::vec2(ui.available_width(), 28.0));
 
-    let inner = column![scrollable(list).height(Length::Fill), add_btn]
-        .spacing(6)
-        .padding([8, 6])
-        .height(Length::Fill);
-
-    container(inner)
-        .width(220)
-        .height(Length::Fill)
-        .style(theme::ct_sidebar)
-        .into()
+            if ui.add(add_btn).clicked() {
+                msgs.push(Message::OpenFolderPicker);
+            }
+        },
+    );
 }
 
-fn folder_row(idx: usize, folder: &WatchedFolder, is_selected: bool) -> Element<'_, Message> {
+fn folder_row(
+    ui: &mut egui::Ui,
+    idx: usize,
+    folder: &WatchedFolder,
+    is_selected: bool,
+    msgs: &mut Vec<Message>,
+) {
     let name: String = folder
         .path
         .file_name()
@@ -46,50 +58,64 @@ fn folder_row(idx: usize, folder: &WatchedFolder, is_selected: bool) -> Element<
         .to_string_lossy()
         .into_owned();
 
-    let name_label = text(name)
-        .size(14)
-        .color(if is_selected {
-            theme::WHITE
-            // iced::Color {
-            //     r: 0.08,
-            //     g: 0.08,
-            //     b: 0.08,
-            //     a: 1.0,
-            // }
-        } else if !folder.enabled {
-            theme::TEXT_DIM
+    ui.push_id(idx, |ui| {
+        let row_bg = if is_selected {
+            palette::ACCENT
         } else {
-            theme::TEXT
-        })
-        .font(if is_selected {
-            font::BOLD
-        } else {
-            font::MEDIUM
-        });
+            egui::Color32::TRANSPARENT
+        };
 
-    let enabled_toggle = checkbox("", folder.enabled)
-        .on_toggle(move |v| Message::ToggleFolder(idx, v))
-        .size(20)
-        .style(theme::dark_check);
+        egui::Frame::none()
+            .fill(row_bg)
+            .rounding(palette::ROUNDING)
+            .inner_margin(egui::Margin::symmetric(8.0, 5.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    // Name (clickable area to select)
+                    let text_color = if is_selected {
+                        palette::BG
+                    } else if !folder.enabled {
+                        palette::TEXT_DIM
+                    } else {
+                        palette::TEXT
+                    };
+                    let label = egui::Label::new(
+                        egui::RichText::new(&name).color(text_color).size(15.0),
+                    )
+                    .sense(egui::Sense::click())
+                    .truncate();
 
-    let remove = button(icon::x().size(13).color(theme::TEXT_DIM))
-        .on_press(Message::RemoveFolder(idx))
-        .padding([2, 5])
-        .style(theme::btn_icon(theme::TEXT_DIM));
+                    if ui
+                        .add_sized(
+                            [ui.available_width() - 58.0, 20.0],
+                            label,
+                        )
+                        .clicked()
+                    {
+                        msgs.push(Message::SelectFolder(idx));
+                    }
 
-    let inner = row![
-        name_label,
-        Space::with_width(Length::Fill),
-        enabled_toggle,
-        remove,
-    ]
-    .spacing(6)
-    .align_y(iced::Alignment::Center)
-    .padding([6, 8]);
+                    // Enabled toggle
+                    let mut enabled = folder.enabled;
+                    let check_color = if is_selected { palette::BG } else { palette::ACCENT };
+                    ui.visuals_mut().selection.bg_fill = check_color;
+                    if ui.checkbox(&mut enabled, "").changed() {
+                        msgs.push(Message::ToggleFolder(idx, enabled));
+                    }
 
-    button(inner)
-        .on_press(Message::SelectFolder(idx))
-        .width(Length::Fill)
-        .style(theme::btn_sidebar(is_selected))
-        .into()
+                    // Remove button
+                    let x_color = if is_selected { palette::BG } else { palette::TEXT_DIM };
+                    if ui
+                        .add(
+                            egui::Button::new(palette::icon(palette::ICON_X, 13.0).color(x_color))
+                                .fill(egui::Color32::TRANSPARENT)
+                                .frame(false),
+                        )
+                        .clicked()
+                    {
+                        msgs.push(Message::RemoveFolder(idx));
+                    }
+                });
+            });
+    });
 }
